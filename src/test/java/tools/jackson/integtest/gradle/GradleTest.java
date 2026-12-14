@@ -26,6 +26,7 @@ public class GradleTest
     public void testJacksonBomDependency(@TempDir File tempDir) throws Exception {
         copyToTestFolder(tempDir, "settings.gradle.kts");
         copyToTestFolder(tempDir, "build.gradle.kts");
+        copyToTestFolder(tempDir, "gradle.properties");
         build(tempDir, ":checkMetadata");
     }
 
