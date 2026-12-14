@@ -63,5 +63,24 @@ jobs:
     - name: Remove cached Jackson snapshots
       shell: bash
       run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
+    # Gradle, as run by GradleTest: without these, every run fetches the Gradle
+    # distribution and all its (non-Jackson) dependencies again, and Central may
+    # throttle that (HTTP 429). Cached Jackson snapshots do not hide upstream
+    # changes: the build re-checks them every time (no TTL), and unlike Maven,
+    # Gradle fails rather than falling back to a cached copy when it cannot.
+    - name: Cache Gradle distribution
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.gradle/wrapper/dists
+        key: gradlew-${{ runner.os }}-${{ hashFiles('src/test/resources/**/gradle-wrapper.properties') }}
+    - name: Cache Gradle dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: gradle-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('src/test/resources/**/*.gradle.kts') }}
+        restore-keys: gradle-${{ runner.os }}-${{ steps.month.outputs.month }}-
     - name: Build
       run: ./mvnw -V -B -ff -ntp verify
