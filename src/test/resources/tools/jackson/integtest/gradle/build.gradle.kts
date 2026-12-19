@@ -72,7 +72,10 @@ tasks.register("checkMetadata") {
             .groupBy { it.attempted.displayName }
             .toSortedMap()
             .map { (missing, deps) ->
-                val reason = deps.first().failure.message?.lineSequence()?.first() ?: deps.first().failure.toString()
+                // include causes, to tell "not published" from, say, "429 Too Many Requests"
+                val reason = generateSequence<Throwable>(deps.first().failure) { it.cause }
+                    .map { it.message?.lineSequence()?.first() ?: it.toString() }
+                    .distinct().joinToString("\n      caused by: ")
                 val requiredBy = deps.map { it.from }
                     .filter { it.id !is ProjectComponentIdentifier } // skip this (test) project itself
                     .map { it.moduleVersion?.toString() ?: it.id.displayName }
@@ -148,5 +151,12 @@ fun resolveJacksonModules(allModules: Configuration) =
 
 fun resolver(deps: List<String>) = configurations.detachedConfiguration(
     *deps.map { dependencies.create(it) }.toTypedArray()).also {
-        it.resolutionStrategy.cacheChangingModulesFor(0, "seconds") }
+        it.resolutionStrategy.cacheChangingModulesFor(0, "seconds")
+        // Version listings, needed for ranges of 3rd-party dependencies (Guice: "[4.0,5.0)"),
+        // expire in 24h by default: so daily CI builds would always fetch them again, despite
+        // caching, and fail if Maven Central throttles (HTTP 429). Does not affect SNAPSHOTs.
+        // Must outlive the CI cache entries (at most 16 days old, see 'main.yml').
+        // Do NOT raise above 24: with 25 or more, Gradle (9.9.3) always fetches them again.
+        // (not for 'configurations.all' above: there the BOM version itself may be dynamic)
+        it.resolutionStrategy.cacheDynamicVersionsFor(24, "days") }
 
