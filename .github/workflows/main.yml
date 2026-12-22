@@ -58,6 +58,14 @@ jobs:
       with:
         path: ~/.m2/wrapper
         key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+    # Jackson snapshots (jackson-core, -databind, -annotations, the jackson-base
+    # parent) change with nearly every upstream push, so caching them saves little;
+    # and if snapshot metadata cannot be fetched (e.g. Central 503), Maven silently
+    # falls back to the cached, possibly weeks-old copy, and the build passes without
+    # testing the latest upstream code. Without them, such an outage fails instead.
+    - name: Remove cached Jackson snapshots
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
     # Gradle, as run by GradleTest: without these, every run fetches the Gradle
     # distribution and all its (non-Jackson) dependencies again, and Central may
     # throttle that (HTTP 429). Cached Jackson snapshots do not hide upstream
@@ -80,13 +88,5 @@ jobs:
           !~/.gradle/caches/modules-2/gc.properties
         key: gradle-${{ runner.os }}-${{ steps.month.outputs.half }}-${{ hashFiles('src/test/resources/**/*.gradle.kts') }}
         restore-keys: gradle-${{ runner.os }}-${{ steps.month.outputs.half }}-
-    # Jackson snapshots (jackson-core, -databind, -annotations, the jackson-base
-    # parent) change with nearly every upstream push, so caching them saves little;
-    # and if snapshot metadata cannot be fetched (e.g. Central 503), Maven silently
-    # falls back to the cached, possibly weeks-old copy, and the build passes without
-    # testing the latest upstream code. Without them, such an outage fails instead.
-    - name: Remove cached Jackson snapshots
-      shell: bash
-      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
     - name: Build
       run: ./mvnw -V -B -ff -ntp verify
