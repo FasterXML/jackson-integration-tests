@@ -12,6 +12,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class GradleTest
 {
+    // Attempts for a build that fails only because a repository throttles us;
+    // waits between them are 30, 60 and 90 seconds
+    private static final int MAX_ATTEMPTS = 4;
+    private static final long RETRY_WAIT_SECS = 30L;
+
     @TempDir
     public File testFolder;
 
@@ -41,6 +46,30 @@ public class GradleTest
     private void build(String task) throws Exception {
         String gradlew = requireNonNull(getClass().getResource("gradlew")).getFile();
         Runtime.getRuntime().exec("chmod a+x " + gradlew).waitFor();
+
+        // Maven Central throttles CI runners (HTTP 429) every now and then: that says
+        // nothing about Jackson's metadata, so wait and retry instead of failing
+        for (int attempt = 1; ; ++attempt) {
+            StringBuilder output = new StringBuilder();
+            if (runGradle(gradlew, task, output) == 0) {
+                return;
+            }
+            if (attempt >= MAX_ATTEMPTS || !isThrottled(output)) {
+                fail(output.toString().trim());
+            }
+            long waitSecs = attempt * RETRY_WAIT_SECS;
+            System.err.println("GradleTest: repository throttled (HTTP 429) on attempt "
+                    + attempt + "/" + MAX_ATTEMPTS + ", retrying in " + waitSecs + " seconds");
+            Thread.sleep(waitSecs * 1000L);
+        }
+    }
+
+    private static boolean isThrottled(CharSequence output) {
+        String str = output.toString();
+        return str.contains("status code 429") || str.contains("Too Many Requests");
+    }
+
+    private int runGradle(String gradlew, String task, StringBuilder output) throws Exception {
         ProcessBuilder bp = new ProcessBuilder(gradlew, task, "-q",
                 "--project-dir", testFolder.getAbsolutePath());
         bp.redirectErrorStream(true);
@@ -48,17 +77,12 @@ public class GradleTest
 
         BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
         String line;
-        StringBuilder output = new StringBuilder();
 
         while ((line = reader.readLine()) != null) {
             output.append(line).append("\n");
         }
         reader.close();
 
-        int exitCode = process.waitFor();
-
-        if (exitCode != 0) {
-            fail(output.toString().trim());
-        }
+        return process.waitFor();
     }
 }

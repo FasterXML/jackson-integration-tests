@@ -27,10 +27,17 @@ dependencies {
     // implementation(platform("com.fasterxml.jackson:jackson-bom:+"))
 
     implementation(platform("com.fasterxml.jackson:jackson-bom:2.24.0-SNAPSHOT"))
-    repositories.maven("https://central.sonatype.com/repository/maven-snapshots");
+    // Content filters: without them a lookup that falls through one repository is
+    // repeated against the other, which can never have it (and Maven Central
+    // throttles CI runners, failing the build with HTTP 429)
+    repositories.maven("https://central.sonatype.com/repository/maven-snapshots") {
+        mavenContent { snapshotsOnly() }
+    }
 }
 
-repositories.mavenCentral()
+repositories.mavenCentral {
+    mavenContent { releasesOnly() }
+}
 
 configurations.all {
     // 23-Mar-2025: [#27] Reduce default snapshot TTL from 24h to none, to avoid
