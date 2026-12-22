@@ -30,6 +30,7 @@ public class GradleTest
     public void testJacksonBomDependency() throws Exception {
         copyToTestFolder("settings.gradle.kts");
         copyToTestFolder("build.gradle.kts");
+        copyToTestFolder("gradle.properties");
         build(":checkMetadata");
     }
 

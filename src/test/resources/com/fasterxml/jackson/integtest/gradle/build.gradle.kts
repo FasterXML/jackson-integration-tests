@@ -27,10 +27,17 @@ dependencies {
     // implementation(platform("com.fasterxml.jackson:jackson-bom:+"))
 
     implementation(platform("com.fasterxml.jackson:jackson-bom:2.24.0-SNAPSHOT"))
-    repositories.maven("https://central.sonatype.com/repository/maven-snapshots");
+    // Content filters: without them a lookup that falls through one repository is
+    // repeated against the other, which can never have it (and Maven Central
+    // throttles CI runners, failing the build with HTTP 429)
+    repositories.maven("https://central.sonatype.com/repository/maven-snapshots") {
+        mavenContent { snapshotsOnly() }
+    }
 }
 
-repositories.mavenCentral()
+repositories.mavenCentral {
+    mavenContent { releasesOnly() }
+}
 
 configurations.all {
     // 23-Mar-2025: [#27] Reduce default snapshot TTL from 24h to none, to avoid
@@ -125,4 +132,10 @@ fun resolveJacksonModules(allModules: Configuration) =
 
 fun resolver(deps: List<String>) = configurations.detachedConfiguration(
     *deps.map { dependencies.create(it) }.toTypedArray()).also {
-        it.resolutionStrategy.cacheChangingModulesFor(0, "seconds") }
+        it.resolutionStrategy.cacheChangingModulesFor(0, "seconds")
+        // Version listings, needed for ranges of 3rd-party dependencies (Guice: "[4.0,5.0)"),
+        // expire in 24h by default: so daily CI builds would always fetch them again, despite
+        // caching, and fail if Maven Central throttles (HTTP 429). Does not affect SNAPSHOTs.
+        // Must outlive the CI cache entries (at most 16 days old, see 'main.yml').
+        // (not for 'configurations.all' above: there the BOM version itself may be dynamic)
+        it.resolutionStrategy.cacheDynamicVersionsFor(24, "days") }
