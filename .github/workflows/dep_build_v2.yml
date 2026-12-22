@@ -52,6 +52,19 @@ jobs:
       with:
         path: ~/.m2/wrapper
         key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+    # GradleTest runs a Gradle build of its own, with its own distribution and
+    # dependency cache: without this, every job downloads both from scratch, and
+    # fails if Maven Central throttles the runner (HTTP 429). Gradle re-checks
+    # snapshots on each run (`cacheChangingModulesFor(0, ...)` in build.gradle.kts),
+    # so cached ones are not used stale.
+    - name: Cache Gradle distribution and dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('src/test/resources/**/gradle/build.gradle.kts', 'src/test/resources/**/gradle-wrapper.properties') }}
+        restore-keys: gradle-${{ runner.os }}-${{ steps.month.outputs.month }}-
     # This build exists to test the Jackson snapshots just pushed upstream: if their
     # metadata cannot be fetched (e.g. Central 503), Maven would silently use cached,
     # possibly weeks-old copies. Without them, such an outage fails resolution instead.
