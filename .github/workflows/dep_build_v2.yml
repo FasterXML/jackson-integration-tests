@@ -36,7 +36,9 @@ jobs:
     # Maven Central often throttles when many jobs start at once.
     - name: Cache key month
       id: month
-      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+        echo "half=$(date -u +%Y-%m)-$(( (10#$(date -u +%d) - 1) / 16 ))" >> "$GITHUB_OUTPUT"
     - name: Cache Maven repository
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -57,6 +59,29 @@ jobs:
     # possibly weeks-old copies. Without them, such an outage fails resolution instead.
     - name: Remove cached Jackson snapshots
       run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
+    # Gradle, as run by GradleTest: without these, every run fetches the Gradle
+    # distribution and all its (non-Jackson) dependencies again, and Central may
+    # throttle that (HTTP 429). Cached Jackson snapshots do not hide upstream
+    # changes: the build re-checks them every time (no TTL), and unlike Maven,
+    # Gradle fails rather than falling back to a cached copy when it cannot.
+    # Entries start afresh twice a month (days 1-16, 17-): an entry is not updated
+    # once saved, and must not get older than the 24 days for which the build accepts
+    # cached version listings ('cacheDynamicVersionsFor' in its build.gradle.kts).
+    # (same steps as in main.yml)
+    - name: Cache Gradle distribution
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.gradle/wrapper/dists
+        key: gradlew-${{ runner.os }}-${{ hashFiles('src/test/resources/**/gradle-wrapper.properties') }}
+    - name: Cache Gradle dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: gradle-${{ runner.os }}-${{ steps.month.outputs.half }}-${{ hashFiles('src/test/resources/**/*.gradle.kts') }}
+        restore-keys: gradle-${{ runner.os }}-${{ steps.month.outputs.half }}-
     - name: Set up JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
